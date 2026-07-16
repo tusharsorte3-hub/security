@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ALERTDRIVE — Driver Drowsiness Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #0a0d10;
+    --panel: #12171c;
+    --panel-2: #171d23;
+    --line: #262e35;
+    --amber: #ffb300;
+    --amber-dim: #7a5a12;
+    --green: #16d97a;
+    --red: #ff3b3b;
+    --text: #e7ebee;
+    --text-dim: #8b98a3;
+    --mono: 'Space Mono', monospace;
+    --sans: 'Inter', sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:var(--sans);
+    min-height:100vh;
+  }
+  body{
+    background-image:
+      radial-gradient(circle at 15% 10%, rgba(255,179,0,0.05), transparent 40%),
+      radial-gradient(circle at 85% 90%, rgba(22,217,122,0.04), transparent 40%);
+  }
+
+  /* ---------- header ---------- */
+  header{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:20px 32px;
+    border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg, var(--panel), transparent);
+  }
+  .brand{
+    display:flex;
+    align-items:center;
+    gap:12px;
+  }
+  .brand .mark{
+    width:34px;height:34px;
+    border:2px solid var(--amber);
+    border-radius:6px;
+    display:flex;align-items:center;justify-content:center;
+    font-family:var(--mono);
+    font-weight:700;
+    color:var(--amber);
+    font-size:14px;
+  }
+  .brand .name{
+    font-family:var(--mono);
+    letter-spacing:2px;
+    font-size:15px;
+    font-weight:700;
+  }
+  .brand .name span{color:var(--amber);}
+  .brand .tagline{
+    font-size:11px;
+    color:var(--text-dim);
+    letter-spacing:1px;
+    margin-top:2px;
+  }
+  .sys-clock{
+    font-family:var(--mono);
+    font-size:12px;
+    color:var(--text-dim);
+    letter-spacing:1px;
+    text-align:right;
+  }
+
+  /* ---------- layout ---------- */
+  .console{
+    display:grid;
+    grid-template-columns: 1.6fr 1fr;
+    gap:24px;
+    padding:28px 32px 48px;
+    max-width:1320px;
+    margin:0 auto;
+  }
+  @media (max-width: 900px){
+    .console{grid-template-columns:1fr;}
+  }
+
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:10px;
+    overflow:hidden;
+  }
+  .panel-head{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:12px 18px;
+    border-bottom:1px solid var(--line);
+    background:var(--panel-2);
+  }
+  .panel-head .label{
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:2px;
+    color:var(--text-dim);
+    text-transform:uppercase;
+  }
+  .dot{
+    width:8px;height:8px;border-radius:50%;
+    background:var(--text-dim);
+    display:inline-block;
+    margin-right:6px;
+  }
+  .dot.live{background:var(--red); box-shadow:0 0 8px var(--red); animation:pulse 1.4s infinite;}
+  @keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:.35;} }
+
+  /* ---------- video panel ---------- */
+  .feed-wrap{
+    position:relative;
+    aspect-ratio: 4/3;
+    background:#000;
+  }
+  video, canvas{
+    position:absolute; inset:0;
+    width:100%; height:100%;
+    object-fit:cover;
+    transform: scaleX(-1);
+  }
+  .feed-overlay{
+    position:absolute;
+    top:14px; left:14px;
+    font-family:var(--mono);
+    font-size:11px;
+    color:var(--amber);
+    background:rgba(0,0,0,0.5);
+    padding:4px 9px;
+    border-radius:4px;
+    letter-spacing:1px;
+  }
+  .feed-placeholder{
+    position:absolute; inset:0;
+    display:flex;flex-direction:column;
+    align-items:center;justify-content:center;
+    gap:10px;
+    color:var(--text-dim);
+    font-family:var(--mono);
+    font-size:12px;
+    text-align:center;
+    padding:20px;
+  }
+
+  .controls-row{
+    display:flex;
+    gap:10px;
+    padding:16px 18px;
+    border-top:1px solid var(--line);
+    flex-wrap:wrap;
+  }
+  button{
+    font-family:var(--sans);
+    font-weight:600;
+    font-size:13px;
+    border:1px solid var(--line);
+    background:var(--panel-2);
+    color:var(--text);
+    padding:10px 16px;
+    border-radius:7px;
+    cursor:pointer;
+    transition:border-color .15s, background .15s, transform .05s;
+  }
+  button:hover{border-color:var(--amber);}
+  button:active{transform:scale(0.98);}
+  button.primary{
+    background:var(--amber);
+    color:#151005;
+    border-color:var(--amber);
+  }
+  button.primary:hover{background:#ffc94d;}
+  button.stop{
+    background:var(--red);
+    border-color:var(--red);
+    color:#1a0505;
+  }
+  button:disabled{
+    opacity:.4;
+    cursor:not-allowed;
+  }
+
+  /* ---------- side column ---------- */
+  .side{
+    display:flex;
+    flex-direction:column;
+    gap:24px;
+  }
+
+  /* gauge */
+  .gauge-body{
+    padding:22px 18px 10px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+  }
+  .gauge-value{
+    font-family:var(--mono);
+    font-size:13px;
+    color:var(--text-dim);
+    margin-top:6px;
+    letter-spacing:1px;
+  }
+  .gauge-value b{color:var(--text); font-size:15px;}
+  .status-chip{
+    margin-top:14px;
+    font-family:var(--mono);
+    font-size:20px;
+    font-weight:700;
+    letter-spacing:2px;
+    padding:10px 22px;
+    border-radius:8px;
+    border:1px solid var(--line);
+    width:100%;
+    text-align:center;
+  }
+  .status-chip.open{color:var(--green); border-color:var(--green); background:rgba(22,217,122,0.08);}
+  .status-chip.closed{color:var(--red); border-color:var(--red); background:rgba(255,59,59,0.08); animation:blink 1s infinite;}
+  .status-chip.idle{color:var(--text-dim);}
+  @keyframes blink{ 0%,100%{opacity:1;} 50%{opacity:.55;} }
+
+  /* serial panel */
+  .serial-body{padding:18px;}
+  .field{
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+    margin-bottom:14px;
+  }
+  .field label{
+    font-family:var(--mono);
+    font-size:10px;
+    letter-spacing:1.5px;
+    color:var(--text-dim);
+    text-transform:uppercase;
+  }
+  .readout{
+    font-family:var(--mono);
+    font-size:12.5px;
+    background:var(--panel-2);
+    border:1px solid var(--line);
+    border-radius:6px;
+    padding:9px 12px;
+    color:var(--text);
+    min-height:38px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+  }
+  .readout .tag{
+    font-size:10px;
+    padding:2px 7px;
+    border-radius:20px;
+    border:1px solid var(--line);
+    color:var(--text-dim);
+  }
+  .readout .tag.on{color:var(--green); border-color:var(--green);}
+  .readout .tag.off{color:var(--red); border-color:var(--red);}
+
+  .log{
+    font-family:var(--mono);
+    font-size:11px;
+    color:var(--text-dim);
+    background:#0d1114;
+    border:1px solid var(--line);
+    border-radius:6px;
+    padding:10px 12px;
+    height:120px;
+    overflow-y:auto;
+    line-height:1.6;
+  }
+  .log div span{color:var(--amber);}
+
+  footer{
+    text-align:center;
+    padding:22px;
+    font-family:var(--mono);
+    font-size:11px;
+    color:var(--text-dim);
+    border-top:1px solid var(--line);
+    letter-spacing:1px;
+  }
+  footer a{color:var(--amber); text-decoration:none;}
+
+  .note{
+    font-size:11.5px;
+    color:var(--text-dim);
+    padding:0 18px 16px;
+    line-height:1.6;
+  }
+  .note b{color:var(--text);}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="mark">AD</div>
+    <div>
+      <div class="name">ALERT<span>DRIVE</span></div>
+      <div class="tagline">DROWSINESS MONITOR · REV 1.0</div>
+    </div>
+  </div>
+  <div class="sys-clock" id="clock">--:--:--</div>
+</header>
+
+<div class="console">
+
+  <!-- LEFT: camera feed -->
+  <div class="panel">
+    <div class="panel-head">
+      <div class="label"><span class="dot" id="feedDot"></span>Camera Feed</div>
+      <div class="label" id="fpsLabel">-- FPS</div>
+    </div>
+    <div class="feed-wrap" id="feedWrap">
+      <video id="video" autoplay playsinline muted></video>
+      <canvas id="overlay"></canvas>
+      <div class="feed-overlay" id="earTag">EAR --</div>
+      <div class="feed-placeholder" id="placeholder">
+        NO SIGNAL<br>
+        <span style="font-size:11px;">Press "Start Camera" to begin monitoring</span>
+      </div>
+    </div>
+    <div class="controls-row">
+      <button class="primary" id="startBtn">Start Camera</button>
+      <button class="stop" id="stopBtn" disabled>Stop Camera</button>
+    </div>
+    <div class="note">
+      Runs face-landmark detection <b>locally in your browser</b> — no video leaves your machine.
+      Works best in a well-lit room, facing the camera directly.
+    </div>
+  </div>
+
+  <!-- RIGHT: gauge + serial -->
+  <div class="side">
+
+    <div class="panel">
+      <div class="panel-head">
+        <div class="label">Eye Status</div>
+      </div>
+      <div class="gauge-body">
+        <svg width="200" height="120" viewBox="0 0 200 120">
+          <path d="M 15 105 A 85 85 0 0 1 185 105" fill="none" stroke="#1c2329" stroke-width="14" stroke-linecap="round"/>
+          <path id="gaugeArc" d="M 15 105 A 85 85 0 0 1 185 105" fill="none" stroke="var(--green)" stroke-width="14" stroke-linecap="round"
+                stroke-dasharray="267" stroke-dashoffset="267"/>
+          <line id="needle" x1="100" y1="105" x2="100" y2="35" stroke="#eef" stroke-width="3" stroke-linecap="round" transform="rotate(-90 100 105)"/>
+          <circle cx="100" cy="105" r="6" fill="#eef"/>
+        </svg>
+        <div class="gauge-value">EYE APERTURE (EAR) <b id="earVal">0.000</b></div>
+        <div class="status-chip idle" id="statusChip">STANDBY</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div class="label"><span class="dot" id="serialDot"></span>Arduino Link</div>
+      </div>
+      <div class="serial-body">
+        <div class="field">
+          <label>Connection</label>
+          <div class="readout">
+            <span id="portName">No device selected</span>
+            <span class="tag off" id="portTag">OFFLINE</span>
+          </div>
+        </div>
+        <div class="controls-row" style="padding:0 0 14px;">
+          <button class="primary" id="connectBtn">Connect Port</button>
+          <button class="stop" id="disconnectBtn" disabled>Disconnect</button>
+        </div>
+        <div class="field">
+          <label>Signal Log</label>
+          <div class="log" id="log"></div>
+        </div>
+        <div class="note" style="padding:0;">
+          Uses the <b>Web Serial API</b> — supported in Chrome / Edge on desktop only.
+          Clicking "Connect Port" opens your browser's native device picker.
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<footer>
+  ALERTDRIVE · sends <span style="color:var(--amber)">'D'</span> when drowsy and <span style="color:var(--green)">'A'</span> when alert over serial, baud 9600
+</footer>
+
+<!-- MediaPipe Face Mesh (runs fully client-side) -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+
+<script>
+/* ---------------- clock ---------------- */
+function tickClock(){
+  document.getElementById('clock').textContent = new Date().toLocaleTimeString('en-GB');
+}
+setInterval(tickClock, 1000); tickClock();
+
+/* ---------------- constants ---------------- */
+const LEFT_EYE  = [33,160,158,133,153,144];
+const RIGHT_EYE = [362,385,387,263,373,380];
+const EAR_THRESHOLD = 0.20;
+const CLOSED_FRAMES_LIMIT = 5;
+
+let closedCounter = 0;
+let lastSent = null;
+let running = false;
+let camera = null;
+let lastFrameTime = performance.now();
+
+/* ---------------- DOM refs ---------------- */
+const video = document.getElementById('video');
+const overlay = document.getElementById('overlay');
+const ctx = overlay.getContext('2d');
+const placeholder = document.getElementById('placeholder');
+const feedDot = document.getElementById('feedDot');
+const earTag = document.getElementById('earTag');
+const earVal = document.getElementById('earVal');
+const fpsLabel = document.getElementById('fpsLabel');
+const statusChip = document.getElementById('statusChip');
+const gaugeArc = document.getElementById('gaugeArc');
+const needle = document.getElementById('needle');
+const startBtn = document.getElementById('startBtn');
+const stopBtn = document.getElementById('stopBtn');
+const logEl = document.getElementById('log');
+
+function log(msg){
+  const line = document.createElement('div');
+  const t = new Date().toLocaleTimeString('en-GB');
+  line.innerHTML = `<span>[${t}]</span> ${msg}`;
+  logEl.prepend(line);
+  while(logEl.children.length > 40) logEl.removeChild(logEl.lastChild);
+}
+
+/* ---------------- EAR math ---------------- */
+function dist(a,b){ return Math.hypot(a.x-b.x, a.y-b.y); }
+function ear(landmarks, idx){
+  const [p1,p2,p3,p4,p5,p6] = idx.map(i => landmarks[i]);
+  const v1 = dist(p2,p6), v2 = dist(p3,p5), h = dist(p1,p4);
+  if(h === 0) return 0.3;
+  return (v1+v2)/(2*h);
+}
+
+/* ---------------- gauge update ---------------- */
+function updateGauge(value){
+  // clamp EAR roughly 0.05 (closed) .. 0.40 (wide open) -> map to 0..1
+  const t = Math.max(0, Math.min(1, (value - 0.05) / (0.35)));
+  const arcLen = 267;
+  gaugeArc.setAttribute('stroke-dashoffset', arcLen - t*arcLen);
+  gaugeArc.style.stroke = value < EAR_THRESHOLD ? 'var(--red)' : 'var(--green)';
+  const angle = -90 + t*180; // -90(closed/left) .. 90(open/right)
+  needle.setAttribute('transform', `rotate(${angle} 100 105)`);
+}
+
+/* ---------------- MediaPipe setup ---------------- */
+const faceMesh = new FaceMesh({
+  locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`
+});
+faceMesh.setOptions({
+  maxNumFaces: 1,
+  refineLandmarks: true,
+  minDetectionConfidence: 0.5,
+  minTrackingConfidence: 0.5
+});
+faceMesh.onResults(onResults);
+
+function onResults(results){
+  // fps
+  const now = performance.now();
+  const fps = 1000 / (now - lastFrameTime);
+  lastFrameTime = now;
+  fpsLabel.textContent = `${fps.toFixed(0)} FPS`;
+
+  overlay.width = video.videoWidth;
+  overlay.height = video.videoHeight;
+  ctx.clearRect(0,0,overlay.width, overlay.height);
+
+  if(results.multiFaceLandmarks && results.multiFaceLandmarks.length){
+    const lm = results.multiFaceLandmarks[0];
+    const leftEar = ear(lm, LEFT_EYE);
+    const rightEar = ear(lm, RIGHT_EYE);
+    const avgEar = (leftEar + rightEar) / 2;
+
+    earTag.textContent = `EAR ${avgEar.toFixed(3)}`;
+    earVal.textContent = avgEar.toFixed(3);
+    updateGauge(avgEar);
+
+    // draw eye contours
+    ctx.strokeStyle = avgEar < EAR_THRESHOLD ? '#ff3b3b' : '#16d97a';
+    ctx.lineWidth = 2;
+    [LEFT_EYE, RIGHT_EYE].forEach(idxSet=>{
+      ctx.beginPath();
+      idxSet.forEach((i,k)=>{
+        const p = lm[i];
+        const x = p.x*overlay.width, y = p.y*overlay.height;
+        if(k===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+      });
+      ctx.closePath();
+      ctx.stroke();
+    });
+
+    if(avgEar < EAR_THRESHOLD){
+      closedCounter++;
+    } else {
+      closedCounter = 0;
+    }
+
+    if(closedCounter >= CLOSED_FRAMES_LIMIT){
+      statusChip.textContent = 'EYES CLOSED';
+      statusChip.className = 'status-chip closed';
+      sendSignal('D', 'DROWSY');
+    } else {
+      statusChip.textContent = 'EYES OPEN';
+      statusChip.className = 'status-chip open';
+      sendSignal('A', 'ALERT');
+    }
+  } else {
+    statusChip.textContent = 'NO FACE';
+    statusChip.className = 'status-chip idle';
+    earTag.textContent = 'EAR --';
+  }
+}
+
+/* ---------------- camera start/stop ---------------- */
+startBtn.addEventListener('click', async () => {
+  try{
+    startBtn.disabled = true;
+    placeholder.style.display = 'none';
+    feedDot.classList.add('live');
+
+    camera = new Camera(video, {
+      onFrame: async () => { await faceMesh.send({image: video}); },
+      width: 640,
+      height: 480
+    });
+    await camera.start();
+    running = true;
+    stopBtn.disabled = false;
+    log('Camera started.');
+  }catch(err){
+    log('Camera error: ' + err.message);
+    startBtn.disabled = false;
+    placeholder.style.display = 'flex';
+    feedDot.classList.remove('live');
+  }
+});
+
+stopBtn.addEventListener('click', () => {
+  if(camera){ camera.stop(); }
+  const stream = video.srcObject;
+  if(stream){ stream.getTracks().forEach(t => t.stop()); }
+  video.srcObject = null;
+  running = false;
+  startBtn.disabled = false;
+  stopBtn.disabled = true;
+  placeholder.style.display = 'flex';
+  feedDot.classList.remove('live');
+  statusChip.textContent = 'STANDBY';
+  statusChip.className = 'status-chip idle';
+  earTag.textContent = 'EAR --';
+  fpsLabel.textContent = '-- FPS';
+  log('Camera stopped.');
+});
+
+/* ---------------- Web Serial (Arduino) ---------------- */
+let serialPort = null;
+let serialWriter = null;
+
+const connectBtn = document.getElementById('connectBtn');
+const disconnectBtn = document.getElementById('disconnectBtn');
+const portName = document.getElementById('portName');
+const portTag = document.getElementById('portTag');
+const serialDot = document.getElementById('serialDot');
+
+connectBtn.addEventListener('click', async () => {
+  if(!('serial' in navigator)){
+    log('Web Serial API not supported in this browser. Use Chrome or Edge on desktop.');
+    alert('Web Serial API is not supported here. Please open this page in Chrome or Edge on a desktop computer.');
+    return;
+  }
+  try{
+    serialPort = await navigator.serial.requestPort();
+    await serialPort.open({ baudRate: 9600 });
+    const encoder = new TextEncoderStream();
+    encoder.readable.pipeTo(serialPort.writable);
+    serialWriter = encoder.writable.getWriter();
+
+    const info = serialPort.getInfo();
+    portName.textContent = info.usbProductId
+      ? `USB VID:${info.usbVendorId?.toString(16)} PID:${info.usbProductId?.toString(16)}`
+      : 'Serial device connected';
+    portTag.textContent = 'ONLINE';
+    portTag.className = 'tag on';
+    serialDot.classList.add('live');
+    connectBtn.disabled = true;
+    disconnectBtn.disabled = false;
+    log('Arduino connected at 9600 baud.');
+  }catch(err){
+    log('Connection cancelled or failed: ' + err.message);
+  }
+});
+
+disconnectBtn.addEventListener('click', async () => {
+  try{
+    if(serialWriter){
+      await serialWriter.close();
+      serialWriter = null;
+    }
+    if(serialPort){
+      await serialPort.close();
+      serialPort = null;
+    }
+  }catch(err){
+    log('Disconnect error: ' + err.message);
+  }
+  portName.textContent = 'No device selected';
+  portTag.textContent = 'OFFLINE';
+  portTag.className = 'tag off';
+  serialDot.classList.remove('live');
+  connectBtn.disabled = false;
+  disconnectBtn.disabled = true;
+  lastSent = null;
+  log('Arduino disconnected.');
+});
+
+async function sendSignal(char, label){
+  if(!serialWriter) return;
+  if(lastSent === char) return;
+  try{
+    await serialWriter.write(char);
+    lastSent = char;
+    log(`Sent '${char}' → ${label}`);
+  }catch(err){
+    log('Write failed: ' + err.message);
+  }
+}
+</script>
+</body>
+</html>
